@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-const LINKS = [['/', 'Dashboard'], ['/attendance', 'Attendance'], ['/members', 'Members']];
+const LINKS = [['/', 'Dashboard'], ['/members', 'Members'], ['/settings', 'Settings']];
 
 export default function Nav() {
   const path = usePathname();

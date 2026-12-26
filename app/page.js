@@ -3,12 +3,20 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useApi, Loading, ErrorBox, ZonePill, fmtDate, fmtShort, pct } from '@/components/util';
 import MemberDrawer from '@/components/MemberDrawer';
+import MailPanel from '@/components/MailPanel';
 
 const FILTERS = [['ALL', 'All'], ['RED', 'Red'], ['WARNING', 'Warning'], ['SAFE', 'Safe'], ['RISK', 'At risk next']];
 
 export default function Dashboard() {
+  const [mode, setMode] = useState('rolling');   // 'rolling' | 'custom'
   const [asOf, setAsOf] = useState('');
-  const { data, error, loading, reload } = useApi(`/api/data${asOf ? `?asOf=${asOf}` : ''}`);
+  const [from, setFrom] = useState('');
+  const [fresh, setFresh] = useState(0);
+  const qs = new URLSearchParams();
+  if (asOf) qs.set('asOf', asOf);
+  if (mode === 'custom' && from) qs.set('from', from);
+  if (fresh) { qs.set('fresh', '1'); qs.set('t', String(fresh)); }
+  const { data, error, loading, reload } = useApi(`/api/data${qs.toString() ? `?${qs}` : ''}`);
   const [filter, setFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(null);
@@ -30,7 +38,7 @@ export default function Dashboard() {
   if (!data) return <Loading />;
 
   const today = data.today;
-  const unmarked = data.meetings.filter((m) => m.date <= d.asOf && m.marked === 0);
+  const unmarked = data.meetings.filter((m) => m.date <= d.asOf && m.date >= (d.custom ? d.windowStart : '0') && m.marked === 0);
   const recent = data.meetings.filter((m) => m.date <= d.asOf && m.marked > 0).slice(-12);
   const maxPct = 1;
   const openMember = open ? data.members.find((m) => m.row === open) : null;
@@ -42,19 +50,33 @@ export default function Dashboard() {
         <div>
           <h1>Attendance dashboard</h1>
           <p>
-            {d.asOf === today ? 'As of today' : `As of ${fmtDate(d.asOf)}`} · counting {d.windowMeetings.length} meetings
+            {d.custom ? `${fmtDate(d.windowStart)} – ${fmtDate(d.asOf)}` : d.asOf === today ? 'Last 6 months, as of today' : `Last 6 months, as of ${fmtDate(d.asOf)}`} · counting {d.windowMeetings.length} meetings
             {d.windowMeetings.length > 0 && <> ({fmtShort(d.windowMeetings[0])} – {fmtShort(d.windowMeetings.at(-1))})</>}
+            {data.sheetUpdated && <> · sheet updated {new Date(data.sheetUpdated).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</>}
           </p>
         </div>
         <div className="toolbar">
-          <label className="small muted" htmlFor="asof">Check as of</label>
+          <div className="chips">
+            <button className={`chip ${mode === 'rolling' ? 'on' : ''}`} onClick={() => setMode('rolling')}>Rolling 6 months</button>
+            <button className={`chip ${mode === 'custom' ? 'on' : ''}`} onClick={() => { setMode('custom'); if (!from) setFrom(d.windowMeetings[0] || d.windowStart); }}>Custom range</button>
+          </div>
+          {mode === 'custom' && (
+            <>
+              <label className="small muted" htmlFor="from">From</label>
+              <input id="from" className="input" type="date" value={from} max={asOf || d.asOf} onChange={(e) => setFrom(e.target.value)} />
+            </>
+          )}
+          <label className="small muted" htmlFor="asof">{mode === 'custom' ? 'To' : 'As of'}</label>
           <input id="asof" className="input" type="date" value={asOf || d.asOf} onChange={(e) => setAsOf(e.target.value)} />
-          <select className="select" value="" onChange={(e) => e.target.value && setAsOf(e.target.value)} aria-label="Pick a meeting date">
-            <option value="">Pick a meeting…</option>
-            {data.meetings.map((m) => <option key={m.date} value={m.date}>{fmtDate(m.date)}</option>)}
-          </select>
-          {asOf && <button className="btn sm" onClick={() => setAsOf('')}>Today</button>}
-          <Link href="/members" className="btn">Manage members</Link>
+          {mode === 'rolling' && (
+            <select className="select" value="" onChange={(e) => e.target.value && setAsOf(e.target.value)} aria-label="Pick a meeting date">
+              <option value="">Pick a meeting…</option>
+              {data.meetings.map((m) => <option key={m.date} value={m.date}>{fmtDate(m.date)}</option>)}
+            </select>
+          )}
+          {(asOf || mode === 'custom') && <button className="btn sm" onClick={() => { setAsOf(''); setMode('rolling'); }}>Reset</button>}
+          <button className="btn" onClick={() => setFresh(Date.now())} title="Read the latest version of the sheet">Refresh</button>
+          <Link href="/members" className="btn">Members</Link>
         </div>
       </div>
 
@@ -62,8 +84,7 @@ export default function Dashboard() {
         <div className="banner">
           <div>
             <b>{unmarked.map((m) => fmtShort(m.date)).join(', ')} {unmarked.length > 1 ? 'are' : 'is'} not marked yet.</b>{' '}
-            Unmarked meetings count as nothing, so some members may look safer than they are.{' '}
-            <Link href={`/attendance/${unmarked[0].date}`}>Mark {fmtShort(unmarked[0].date)} now</Link>
+            Unmarked meetings count as nothing, so some members may look safer than they are. Mark them in the attendance sheet.
           </div>
         </div>
       )}
@@ -117,6 +138,8 @@ export default function Dashboard() {
         </div>
       </section>
 
+      <MailPanel data={data} query={{ asOf: d.asOf, from: d.custom ? d.windowStart : undefined }} onSent={reload} />
+
       {recent.length > 0 && (
         <section className="card card-pad" style={{ marginBottom: 16 }}>
           <h2>Attendance per meeting <span className="muted small">(present + substitute, last {recent.length} recorded)</span></h2>
@@ -125,11 +148,11 @@ export default function Dashboard() {
               const event = m.pct === null;
               const h = event ? 30 : Math.max(6, (m.pct / maxPct) * 100);
               return (
-                <Link key={m.date} href={`/attendance/${m.date}`} className="bar" title={`${fmtDate(m.date)}: ${event ? m.type : pct(m.pct)}`}>
+                <div key={m.date} className="bar" title={`${fmtDate(m.date)}: ${event ? m.type : pct(m.pct)}`}>
                   <span className="num">{event ? (m.type === 'Socials' ? 'SO' : 'CC') : pct(m.pct)}</span>
                   <div className="bar-track"><div className={`bar-fill ${event ? 'event' : ''}`} style={{ height: `${h}%` }} /></div>
                   <span>{fmtShort(m.date)}</span>
-                </Link>
+                </div>
               );
             })}
           </div>
