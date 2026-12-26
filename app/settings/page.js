@@ -43,11 +43,6 @@ export default function Settings() {
     try { const r = await api('/api/settings', { method: 'PUT', body: JSON.stringify({ settings: form }) }); setState((s) => ({ ...s, settings: r.settings })); setForm(r.settings); setToast('Settings saved'); }
     catch (e) { setError(e.message); } finally { setSaving(false); }
   };
-  const test = async () => {
-    setError(null);
-    try { const r = await api('/api/mail/test', { method: 'POST', body: JSON.stringify({ zone, settings: form }) }); setToast(`Test email sent to ${r.sentTo}`); }
-    catch (e) { setError(e.message); }
-  };
   const reset = () => { set(`${zone}.subject`, state.defaults[`${zone}.subject`]); set(`${zone}.body`, state.defaults[`${zone}.body`]); };
 
   return (
@@ -55,7 +50,7 @@ export default function Settings() {
       <div className="page-head">
         <div>
           <h1>Settings</h1>
-          <p>Warning emails for each zone. Saved in the app data sheet (never in the attendance sheet).</p>
+          <p>The email text for each zone. “Open in Gmail” on the dashboard uses these. Saved in the app data sheet, never in the attendance sheet.</p>
         </div>
         <div className="toolbar">
           <button className="btn" onClick={() => setForm(state.settings)} disabled={!dirty || saving}>Discard</button>
@@ -64,17 +59,9 @@ export default function Settings() {
       </div>
 
       {error && <div className="banner err"><div>{error}</div></div>}
-      {!state.mail.ok && (
-        <div className="banner"><div>Email sending isn’t set up yet. You can write and save messages now; sending starts once the email settings are added in Vercel (README → Email).</div></div>
-      )}
-
       <section className="card card-pad" style={{ marginBottom: 16 }}>
-        <h2>Sender</h2>
-        <div className="grid two">
-          <label className="small">Sender name<input className="input" style={{ width: '100%', marginTop: 4 }} value={form.fromName} onChange={(e) => set('fromName', e.target.value)} maxLength={80} /></label>
-          <label className="small">Replies go to (optional)<input className="input" style={{ width: '100%', marginTop: 4 }} placeholder="e.g. mcom@yourdomain.com" value={form.replyTo} onChange={(e) => set('replyTo', e.target.value)} maxLength={120} /></label>
-        </div>
-        <label className="small" style={{ display: 'block', marginTop: 12 }}>Signature (used where a message has {'{signature}'})
+        <h2>Signature</h2>
+        <label className="small" style={{ display: 'block' }}>Added where a message has {'{signature}'}
           <textarea className="input" style={{ width: '100%', height: 70, marginTop: 4, padding: 10 }} value={form.signature} onChange={(e) => set('signature', e.target.value)} />
         </label>
       </section>
@@ -86,7 +73,6 @@ export default function Settings() {
           </div>
           <div className="toolbar">
             <button className="btn sm" onClick={reset}>Restore default</button>
-            <button className="btn sm" onClick={test} disabled={!state.mail.ok}>Send me a test</button>
           </div>
         </div>
         <div className="grid two">
@@ -105,7 +91,6 @@ export default function Settings() {
           <div>
             <div className="small muted" style={{ marginBottom: 4 }}>Preview (sample member)</div>
             <div style={{ border: '1px solid var(--line)', borderRadius: 12, background: '#faf9f6', padding: 16 }}>
-              <div className="small muted">From: {form.fromName}</div>
               <div style={{ fontWeight: 700, margin: '6px 0 12px' }}>{render(form[`${zone}.subject`], vars)}</div>
               <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', fontSize: 14, margin: 0 }}>{render(form[`${zone}.body`], vars)}</pre>
             </div>

@@ -138,7 +138,7 @@ export default function Dashboard() {
         </div>
       </section>
 
-      <MailPanel data={data} query={{ asOf: d.asOf, from: d.custom ? d.windowStart : undefined }} onSent={reload} />
+      <MailPanel data={data} />
 
       {recent.length > 0 && (
         <section className="card card-pad" style={{ marginBottom: 16 }}>
